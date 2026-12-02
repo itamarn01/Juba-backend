@@ -333,6 +333,13 @@ revoke all on function public.record_tip(uuid, text, text, numeric, text, text) 
 revoke all on function public.admin_stats() from public;
 revoke all on function public.log_events(uuid, text, jsonb) from public;
 revoke all on function public.admin_funnel(integer) from public;
+-- Supabase also grants new functions to anon directly, not only through
+-- public, so the admin functions are revoked from anon by name. They check
+-- is_admin() anyway, but the app has no reason to call them.
+revoke all on function public.admin_stats() from anon;
+revoke all on function public.admin_funnel(integer) from anon;
+revoke all on function public.is_admin() from public, anon;
+grant execute on function public.is_admin() to authenticated;
 grant execute on function public.register_device(uuid, text, text, text, text, boolean) to anon, authenticated;
 grant execute on function public.record_tip(uuid, text, text, numeric, text, text) to anon, authenticated;
 grant execute on function public.admin_stats() to authenticated;

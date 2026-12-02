@@ -121,8 +121,9 @@ const loadStats = async () => {
     ["חדשים השבוע", data.new_week],
     ["סה\"כ מכשירים", data.devices],
     ["בלי פרסומות", data.ads_disabled],
+    ["רכישות Pro", data.pro ?? 0],
     ["טיפים", data.tips],
-    ["סה\"כ טיפים", tipTotals],
+    ["סה\"כ הכנסות", tipTotals],
   ];
   $("stats").innerHTML = cards
     .map(
@@ -149,6 +150,8 @@ const loadDevices = async () => {
     query = query.gt("last_seen_at", new Date(Date.now() - ONLINE_MS).toISOString());
   } else if (state.filter === "today") {
     query = query.gt("last_seen_at", new Date(Date.now() - DAY_MS).toISOString());
+  } else if (state.filter === "pro") {
+    query = query.eq("has_pro", true);
   } else if (state.filter === "tippers") {
     query = query.gt("tips_count", 0);
   } else if (state.filter === "adfree") {
@@ -180,7 +183,7 @@ const loadDevices = async () => {
               <td>${escapeHtml(device.app_version ?? "-")}</td>
               <td>${formatCountry(device)}</td>
               <td>${escapeHtml([device.language, device.region].filter(Boolean).join("-") || "-")}</td>
-              <td>${device.tips_count ? `☕ ${device.tips_count}` : "-"}</td>
+              <td>${[device.has_pro ? "⭐ Pro" : "", device.tips_count ? `☕ ${device.tips_count}` : ""].filter(Boolean).join(" ") || "-"}</td>
               <td>
                 <label class="switch" title="${device.ads_disabled ? "פרסומות כבויות" : "פרסומות פעילות"}">
                   <input type="checkbox" data-ads="${device.id}" ${device.ads_disabled ? "" : "checked"} />
@@ -314,7 +317,7 @@ const loadTips = async () => {
             </tr>`
         )
         .join("")
-    : `<tr><td colspan="5" class="empty">עדיין אין טיפים</td></tr>`;
+    : `<tr><td colspan="5" class="empty">עדיין אין רכישות</td></tr>`;
 };
 
 $("tips-body").addEventListener("click", async (event) => {
@@ -323,6 +326,121 @@ $("tips-body").addEventListener("click", async (event) => {
   await navigator.clipboard.writeText(id);
   showToast("המזהה הועתק");
 });
+
+// --- Funnel ----------------------------------------------------------------
+
+// The app's path from opening it to buying Pro, in order.
+const FUNNEL_STEPS = [
+  ["app_open", "פתחו את האפליקציה"],
+  ["friend_added", "הוסיפו חבר"],
+  ["expense_added", "הוסיפו הוצאה"],
+  ["calculate", "חישבו תוצאות"],
+  ["results_shared", "שיתפו תוצאות"],
+  ["pro_viewed", "ראו את מסך ה-Pro"],
+  ["pro_purchase_started", "לחצו על קנייה"],
+  ["pro_purchased", "קנו Pro"],
+];
+
+const EVENT_LABELS = {
+  ...Object.fromEntries(FUNNEL_STEPS),
+  intro_shown: "ראו את מסך ההסבר",
+  draft_restored: "רשימה שוחזרה מהפעם הקודמת",
+  friend_removed: "הסירו חבר",
+  expense_edited: "ערכו הוצאה",
+  expense_deleted: "מחקו הוצאה",
+  expense_undo: "ביטלו מחיקה",
+  step: "עברו שלב",
+  currency_changed: "החליפו מטבע רשימה",
+  expense_currency: "בחרו מטבע להוצאה (Pro)",
+  interstitial_shown: "ראו פרסומת מסך מלא",
+  pdf_exported: "ייצאו PDF",
+  list_saved: "שמרו רשימה",
+  list_loaded: "טענו רשימה",
+  new_list: "התחילו רשימה חדשה",
+  invite_shared: "המליצו על JUBA",
+  rewarded_watched: "צפו בסרטון מתגמל",
+  pro_restored: "שחזרו רכישה",
+  pro_purchase_failed: "רכישה נכשלה",
+};
+
+const PRO_REASON_LABELS = {
+  header: "כפתור PRO בכותרת",
+  results: "כרטיס במסך התוצאות",
+  pdf: "כפתור PDF",
+  currency: "בחירת מטבע",
+};
+
+const percent = (part, whole) => (whole ? `${Math.round((part / whole) * 100)}%` : "-");
+
+const loadFunnel = async () => {
+  const days = Number($("funnel-days").value);
+  const { data, error } = await supabase.rpc("admin_funnel", { p_days: days });
+  if (error) {
+    $("funnel").innerHTML = `<p class="empty">${escapeHtml(
+      error.message.includes("admin_funnel")
+        ? "הרץ ב-Supabase את supabase/schema.sql המעודכן כדי להפעיל את המשפך."
+        : error.message
+    )}</p>`;
+    return;
+  }
+  const devicesBy = Object.fromEntries(data.events.map((e) => [e.name, e.devices]));
+  const opened = devicesBy.app_open ?? 0;
+  const reasons = Object.entries(data.pro_reasons)
+    .sort((a, b) => b[1] - a[1])
+    .map(([reason, n]) => `${PRO_REASON_LABELS[reason] ?? reason}: ${n}`)
+    .join(" · ");
+
+  $("funnel-summary").innerHTML = [
+    ["פתחו את האפליקציה", opened],
+    ["חזרו ביום נוסף", `${data.returning} (${percent(data.returning, opened)})`],
+    ["חישבו תוצאות", `${devicesBy.calculate ?? 0} (${percent(devicesBy.calculate ?? 0, opened)})`],
+    ["קנו Pro", `${devicesBy.pro_purchased ?? 0} (${percent(devicesBy.pro_purchased ?? 0, opened)})`],
+  ]
+    .map(
+      ([label, value]) => `
+        <div class="stat">
+          <span class="stat-value">${escapeHtml(value)}</span>
+          <span class="stat-label">${escapeHtml(label)}</span>
+        </div>`
+    )
+    .join("");
+
+  let previous = null;
+  $("funnel").innerHTML =
+    FUNNEL_STEPS.map(([name, label]) => {
+      const devices = devicesBy[name] ?? 0;
+      // Some steps can be reached without the one before (the Pro screen opens
+      // from the header too), so a share over 100% isn't shown.
+      const fromPrevious =
+        previous === null || devices > previous
+          ? ""
+          : ` · ${percent(devices, previous)} מהשלב הקודם`;
+      previous = devices;
+      const width = opened ? Math.max(1, Math.round((devices / opened) * 100)) : 0;
+      return `
+        <div class="funnel-row">
+          <div class="funnel-label">${escapeHtml(label)}</div>
+          <div class="funnel-track"><div class="funnel-bar" style="width:${width}%"></div></div>
+          <div class="funnel-value">${devices} <span class="muted-note">${percent(devices, opened)}${fromPrevious}</span></div>
+        </div>`;
+    }).join("") +
+    (reasons ? `<p class="muted-note funnel-reasons">מאיפה הגיעו למסך ה-Pro: ${escapeHtml(reasons)}</p>` : "");
+
+  $("events-body").innerHTML = data.events.length
+    ? data.events
+        .map(
+          (event) => `
+            <tr>
+              <td>${escapeHtml(EVENT_LABELS[event.name] ?? event.name)} <span class="mono small">${escapeHtml(event.name)}</span></td>
+              <td>${event.devices}</td>
+              <td>${event.count}</td>
+            </tr>`
+        )
+        .join("")
+    : `<tr><td colspan="3" class="empty">עדיין אין אירועים. הם מגיעים מגרסה 1.3.0 ומעלה.</td></tr>`;
+};
+
+$("funnel-days").addEventListener("change", loadFunnel);
 
 // --- Tabs & refresh --------------------------------------------------------
 
@@ -333,6 +451,7 @@ document.querySelectorAll(".tabs button").forEach((button) => {
     const tab = button.dataset.tab;
     $("devices-tab").classList.toggle("hidden", tab !== "devices");
     $("tips-tab").classList.toggle("hidden", tab !== "tips");
+    $("funnel-tab").classList.toggle("hidden", tab !== "funnel");
   });
 });
 
@@ -340,6 +459,7 @@ const refresh = () => {
   loadStats();
   loadDevices();
   loadTips();
+  loadFunnel();
 };
 
 $("refresh").addEventListener("click", refresh);

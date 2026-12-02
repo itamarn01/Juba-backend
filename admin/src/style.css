@@ -363,3 +363,58 @@ input.note {
     padding: 16px;
   }
 }
+
+/* Funnel */
+.muted-note {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.section-title {
+  font-size: 16px;
+  margin: 24px 0 10px;
+}
+
+.funnel {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  margin-top: 12px;
+}
+
+.funnel-row {
+  display: grid;
+  grid-template-columns: 160px 1fr 210px;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+}
+
+.funnel-track {
+  height: 22px;
+  border-radius: 6px;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.funnel-bar {
+  height: 100%;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--pink), var(--purple));
+}
+
+.funnel-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.funnel-reasons {
+  margin: 12px 0 0;
+}
+
+@media (max-width: 640px) {
+  .funnel-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}

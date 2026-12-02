@@ -21,7 +21,7 @@
       <!-- ===================== English ===================== -->
       <article lang="en" dir="ltr">
         <h1>Privacy Policy</h1>
-        <p class="updated">Effective date: October 20, 2026</p>
+        <p class="updated">Effective date: December 2, 2026</p>
 
         <p>
           This Privacy Policy explains how the JUBA mobile app ("JUBA", "the app", "we", "us")
@@ -34,9 +34,9 @@
           <ul>
             <li>There is no sign-up. We never ask for your name, email, phone number or contacts.</li>
             <li>The names and amounts you type stay on your device. They are never sent to us.</li>
-            <li>The app sends us an anonymous, random install ID and basic technical details, so we can count active users and manage ads.</li>
+            <li>The app sends us an anonymous, random install ID, basic technical details and which app features are used, so we can count active users, improve the app and manage ads.</li>
             <li>The app shows ads from Google AdMob. Google may collect device identifiers to serve and measure them.</li>
-            <li>Optional tips are paid through Google Play or the App Store. We never see your payment details.</li>
+            <li>JUBA Pro and optional tips are paid through Google Play or the App Store. We never see your payment details.</li>
             <li>We do not sell your personal information.</li>
           </ul>
         </div>
@@ -73,13 +73,24 @@
           remember whether ads are turned off for that install. If you reinstall the app, it gets a
           new install ID.
         </p>
-
-        <h3>3.2 Tips (in-app purchases)</h3>
         <p>
-          The app may offer optional tips that support development. Tips do not unlock content or
-          features. Payment is handled entirely by Google Play or Apple. We never receive your name,
-          email, card or billing details. When you leave a tip, we record the tip product, the
-          order or transaction number, the price and currency, and the install ID it came from.
+          With the same install ID, the app also records which features are used and when, for
+          example that a friend or an expense was added, that results were calculated or shared, or
+          that the JUBA Pro screen was opened. These usage events include counts (such as how many
+          friends are in a list) and simple settings (such as a currency code), but never the names,
+          amounts or descriptions you type. We use them, in aggregate, to see where the app is hard
+          to use and to improve it.
+        </p>
+
+        <h3>3.2 In-app purchases (JUBA Pro and tips)</h3>
+        <p>
+          The app offers JUBA Pro, a one-time purchase that removes ads and unlocks extra features
+          (such as PDF reports and expenses in several currencies). Earlier versions also offered
+          optional tips. Payment is handled entirely by Google Play or Apple. We never receive your
+          name, email, card or billing details. When you buy, we record the product, the order or
+          transaction number, the price and currency, and the install ID it came from. To restore
+          JUBA Pro after a reinstall, the app asks Google Play or Apple which purchases your store
+          account owns.
         </p>
 
         <h3>3.3 Advertising</h3>
@@ -121,6 +132,11 @@
           app is used in. We do not store your IP address, and we do not use it to identify you or to
           determine your precise location.
         </p>
+        <p>
+          When you add an expense in another currency (JUBA Pro), the app downloads that day's
+          exchange rates from ExchangeRate-API. The request contains only the currency code, and the
+          provider receives your IP address like any web server.
+        </p>
 
         <h3>3.5 Sharing results and rating the app</h3>
         <p>
@@ -139,17 +155,18 @@
         <h2>5. How we use information</h2>
         <ul>
           <li>to run the app and deliver updates and translations;</li>
-          <li>to count active installs and understand usage, in aggregate;</li>
+          <li>to count active installs and understand how the app's features are used, in aggregate, so we can improve it;</li>
           <li>to turn ads off for specific installs;</li>
-          <li>to record and acknowledge tips, and to keep financial records;</li>
+          <li>to unlock, record and acknowledge purchases, and to keep financial records;</li>
           <li>to show ads that keep the app free;</li>
           <li>to keep the service secure and fix problems.</li>
         </ul>
 
         <h2>6. Legal bases (EEA, UK and similar laws)</h2>
         <p>
-          We process install and technical information based on our legitimate interests in running,
-          securing and improving the app. We process tip records to perform the transaction and to
+          We process install and technical information, including usage events, based on our
+          legitimate interests in running, securing and improving the app. We process purchase
+          records to perform the transaction and to
           meet legal and accounting obligations. Personalized advertising on iOS is based on your
           consent, which you can withdraw at any time in your device settings.
         </p>
@@ -157,11 +174,12 @@
         <h2>7. Who we share information with</h2>
         <p>We share information only with service providers that help us run the app:</p>
         <ul>
-          <li><strong>Supabase</strong>: database hosting for install and tip records.</li>
+          <li><strong>Supabase</strong>: database hosting for install, usage and purchase records.</li>
           <li><strong>Google</strong>: AdMob advertising and Google Play billing.</li>
           <li><strong>Apple</strong>: App Store purchases.</li>
           <li><strong>Expo (650 Industries)</strong>: delivery of app updates.</li>
           <li><strong>GitHub</strong>: hosting of the app's translation and version files.</li>
+          <li><strong>ExchangeRate-API</strong>: daily currency exchange rates (JUBA Pro).</li>
         </ul>
         <p>
           We may also disclose information if required by law, or to protect our rights and the
@@ -180,7 +198,8 @@
         <h2>9. How long we keep information</h2>
         <p>
           Install records are kept while the app is in use and for a reasonable time afterwards for
-          statistics. Tip records are kept as long as needed for accounting and tax purposes. Data
+          statistics. Usage events are kept for up to 24 months. Purchase records are kept as long as
+          needed for accounting and tax purposes. Data
           on your device is kept until you delete it or uninstall the app. Google's retention of
           advertising data is described in Google's policies.
         </p>
@@ -236,7 +255,7 @@
       <!-- ===================== Hebrew ===================== -->
       <article lang="he" dir="rtl">
         <h1>מדיניות פרטיות</h1>
-        <p class="updated">בתוקף מ-20 באוקטובר 2026</p>
+        <p class="updated">בתוקף מ-2 בדצמבר 2026</p>
 
         <p>
           מדיניות זו מסבירה כיצד אפליקציית JUBA ("JUBA", "האפליקציה", "אנחנו") מטפלת במידע כאשר
@@ -248,9 +267,9 @@
           <ul>
             <li>אין הרשמה. אנחנו לא מבקשים שם, אימייל, מספר טלפון או אנשי קשר.</li>
             <li>השמות והסכומים שאתם מקלידים נשמרים במכשיר שלכם בלבד ולא נשלחים אלינו.</li>
-            <li>האפליקציה שולחת אלינו מזהה התקנה אקראי ואנונימי ופרטים טכניים בסיסיים, כדי שנוכל לספור משתמשים פעילים ולנהל פרסומות.</li>
+            <li>האפליקציה שולחת אלינו מזהה התקנה אקראי ואנונימי, פרטים טכניים בסיסיים ובאילו פונקציות משתמשים, כדי שנוכל לספור משתמשים פעילים, לשפר את האפליקציה ולנהל פרסומות.</li>
             <li>האפליקציה מציגה פרסומות של Google AdMob, ו-Google עשויה לאסוף מזהי מכשיר כדי להציג ולמדוד אותן.</li>
-            <li>טיפים (אופציונליים) משולמים דרך Google Play או App Store. אנחנו לא רואים את פרטי התשלום שלכם.</li>
+            <li>JUBA Pro וטיפים (אופציונליים) משולמים דרך Google Play או App Store. אנחנו לא רואים את פרטי התשלום שלכם.</li>
             <li>אנחנו לא מוכרים את המידע האישי שלכם.</li>
           </ul>
         </div>
@@ -285,13 +304,22 @@
           אנחנו משתמשים במידע זה כדי לספור משתמשים פעילים, להבין באילו גרסאות ושפות משתמשים, ולזכור
           אם הפרסומות כובו עבור ההתקנה. התקנה מחדש של האפליקציה יוצרת מזהה התקנה חדש.
         </p>
-
-        <h3>3.2 טיפים (רכישות בתוך האפליקציה)</h3>
         <p>
-          האפליקציה עשויה להציע טיפים אופציונליים לתמיכה בפיתוח. טיפים לא פותחים תוכן או
-          פונקציות. התשלום מתבצע במלואו על ידי Google Play או Apple, ואנחנו לא מקבלים את שמכם,
-          האימייל, פרטי הכרטיס או פרטי החיוב. כשאתם נותנים טיפ, אנחנו שומרים את סוג הטיפ, את מספר
-          ההזמנה או העסקה, את המחיר והמטבע, ואת מזהה ההתקנה שממנו נשלח הטיפ.
+          יחד עם אותו מזהה התקנה, האפליקציה רושמת גם באילו פונקציות משתמשים ומתי, למשל שנוסף חבר או
+          הוצאה, שחושבו או שותפו תוצאות, או שנפתח מסך JUBA Pro. אירועי השימוש האלה כוללים ספירות (כמו
+          מספר החברים ברשימה) והגדרות פשוטות (כמו קוד מטבע), אבל אף פעם לא את השמות, הסכומים או
+          התיאורים שאתם מקלידים. אנחנו משתמשים בהם באופן מצטבר כדי לזהות איפה קשה להשתמש באפליקציה
+          ולשפר אותה.
+        </p>
+
+        <h3>3.2 רכישות בתוך האפליקציה (JUBA Pro וטיפים)</h3>
+        <p>
+          האפליקציה מציעה את JUBA Pro, רכישה חד-פעמית שמסירה פרסומות ופותחת פונקציות נוספות (כמו
+          דוחות PDF והוצאות בכמה מטבעות). גרסאות קודמות הציעו גם טיפים אופציונליים. התשלום מתבצע
+          במלואו על ידי Google Play או Apple, ואנחנו לא מקבלים את שמכם, האימייל, פרטי הכרטיס או פרטי
+          החיוב. ברכישה אנחנו שומרים את המוצר, את מספר ההזמנה או העסקה, את המחיר והמטבע, ואת מזהה
+          ההתקנה שממנו בוצעה הרכישה. כדי לשחזר את JUBA Pro אחרי התקנה מחדש, האפליקציה שואלת את Google
+          Play או את Apple אילו רכישות שייכות לחשבון החנות שלכם.
         </p>
 
         <h3>3.3 פרסומות</h3>
@@ -331,6 +359,11 @@
           משתמשים באפליקציה. אנחנו לא שומרים את כתובת ה-IP, ולא משתמשים בה כדי לזהות אתכם או לקבוע את
           מיקומכם המדויק.
         </p>
+        <p>
+          כשאתם מוסיפים הוצאה במטבע אחר (JUBA Pro), האפליקציה מורידה את שערי ההמרה של אותו יום
+          מ-ExchangeRate-API. הבקשה כוללת רק את קוד המטבע, והספק מקבל את כתובת ה-IP שלכם כמו כל
+          שרת אינטרנט.
+        </p>
 
         <h3>3.5 שיתוף תוצאות ודירוג האפליקציה</h3>
         <p>
@@ -349,9 +382,9 @@
         <h2>5. כיצד אנחנו משתמשים במידע</h2>
         <ul>
           <li>להפעלת האפליקציה ולהעברת עדכונים ותרגומים;</li>
-          <li>לספירת התקנות פעילות ולהבנת השימוש באופן מצטבר;</li>
+          <li>לספירת התקנות פעילות ולהבנה מצטברת של השימוש בפונקציות האפליקציה, כדי לשפר אותה;</li>
           <li>לכיבוי פרסומות עבור התקנות מסוימות;</li>
-          <li>לרישום טיפים, לתודה עליהם ולניהול רישומים כספיים;</li>
+          <li>לפתיחה, רישום ואישור של רכישות ולניהול רישומים כספיים;</li>
           <li>להצגת פרסומות שמאפשרות לאפליקציה להישאר חינמית;</li>
           <li>לשמירה על אבטחת השירות ולתיקון תקלות.</li>
         </ul>
@@ -359,7 +392,7 @@
         <h2>6. בסיס חוקי (האזור הכלכלי האירופי, בריטניה וחוקים דומים)</h2>
         <p>
           אנחנו מעבדים מידע על ההתקנה ומידע טכני על בסיס האינטרס הלגיטימי שלנו בהפעלת האפליקציה,
-          באבטחתה ובשיפורה. רישומי טיפים מעובדים לצורך ביצוע העסקה ולעמידה בחובות חוקיות
+          באבטחתה ובשיפורה, כולל אירועי שימוש. רישומי רכישות מעובדים לצורך ביצוע העסקה ולעמידה בחובות חוקיות
           וחשבונאיות. פרסום מותאם אישית ב-iOS מבוסס על הסכמתכם, ואפשר לבטל אותה בכל עת בהגדרות
           המכשיר.
         </p>
@@ -367,11 +400,12 @@
         <h2>7. עם מי אנחנו משתפים מידע</h2>
         <p>אנחנו משתפים מידע רק עם ספקי שירות שעוזרים לנו להפעיל את האפליקציה:</p>
         <ul>
-          <li><strong>Supabase</strong>: אחסון מסד הנתונים של רישומי ההתקנות והטיפים.</li>
+          <li><strong>Supabase</strong>: אחסון מסד הנתונים של רישומי ההתקנות, השימוש והרכישות.</li>
           <li><strong>Google</strong>: פרסום ב-AdMob וחיוב דרך Google Play.</li>
           <li><strong>Apple</strong>: רכישות ב-App Store.</li>
           <li><strong>Expo (650 Industries)</strong>: העברת עדכוני אפליקציה.</li>
           <li><strong>GitHub</strong>: אחסון קובצי התרגום והגרסה של האפליקציה.</li>
+          <li><strong>ExchangeRate-API</strong>: שערי המרה יומיים (JUBA Pro).</li>
         </ul>
         <p>
           אנחנו עשויים גם לחשוף מידע אם החוק מחייב זאת, או כדי להגן על זכויותינו ועל בטיחות
@@ -389,7 +423,8 @@
         <h2>9. כמה זמן אנחנו שומרים מידע</h2>
         <p>
           רישומי התקנה נשמרים כל עוד האפליקציה בשימוש, ולזמן סביר לאחר מכן לצורכי סטטיסטיקה.
-          רישומי טיפים נשמרים כל עוד הדבר נדרש לצורכי הנהלת חשבונות ומס. המידע במכשיר נשמר עד
+          אירועי שימוש נשמרים עד 24 חודשים. רישומי רכישות נשמרים כל עוד הדבר נדרש לצורכי הנהלת
+          חשבונות ומס. המידע במכשיר נשמר עד
           שתמחקו אותו או תסירו את האפליקציה. שמירת נתוני הפרסום אצל Google מתוארת במדיניות של
           Google.
         </p>

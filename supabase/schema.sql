@@ -41,6 +41,21 @@ create table if not exists public.tips (
 create index if not exists tips_device_idx on public.tips (device_id);
 create index if not exists tips_created_idx on public.tips (created_at desc);
 
+-- What people do in the app (anonymous usage events), for the funnel in the
+-- admin panel. Deleted with their device.
+create table if not exists public.events (
+  id bigint generated always as identity primary key,
+  device_id uuid references public.devices (id) on delete cascade,
+  name text not null,
+  props jsonb,
+  app_version text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists events_created_idx on public.events (created_at desc);
+create index if not exists events_name_created_idx on public.events (name, created_at desc);
+create index if not exists events_device_idx on public.events (device_id);
+
 -- Supabase Auth users allowed into the admin panel.
 create table if not exists public.admins (
   user_id uuid primary key references auth.users (id) on delete cascade
@@ -54,6 +69,7 @@ create table if not exists public.admins (
 alter table public.devices enable row level security;
 alter table public.tips enable row level security;
 alter table public.admins enable row level security;
+alter table public.events enable row level security;
 
 create or replace function public.is_admin()
 returns boolean
@@ -87,6 +103,10 @@ drop policy if exists "admins delete tips" on public.tips;
 create policy "admins delete tips" on public.tips
   for delete to authenticated using (public.is_admin());
 
+drop policy if exists "admins read events" on public.events;
+create policy "admins read events" on public.events
+  for select to authenticated using (public.is_admin());
+
 drop policy if exists "admins read self" on public.admins;
 create policy "admins read self" on public.admins
   for select to authenticated using (user_id = auth.uid());
@@ -100,7 +120,8 @@ with (security_invoker = true) as
 select
   d.*,
   d.id::text as id_text,
-  count(t.id)::int as tips_count,
+  count(t.id) filter (where t.product_id <> 'juba_pro')::int as tips_count,
+  coalesce(bool_or(t.product_id = 'juba_pro'), false) as has_pro,
   max(t.created_at) as last_tip_at
 from public.devices d
 left join public.tips t on t.device_id = d.id
@@ -189,6 +210,92 @@ begin
 end;
 $$;
 
+-- Called by the app with a batch of usage events (at most 50 are kept).
+-- Each event is {"name": "calculate", "props": {...}, "ms": <epoch ms>}.
+-- Names are short snake_case, props are small objects, and the time is the
+-- device's, kept within the last 7 days and never in the future.
+create or replace function public.log_events(
+  p_device_id uuid,
+  p_app_version text default null,
+  p_events jsonb default '[]'::jsonb
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if p_device_id is null or jsonb_typeof(p_events) <> 'array' then
+    return;
+  end if;
+  insert into public.devices (id) values (p_device_id) on conflict (id) do nothing;
+  insert into public.events (device_id, name, props, app_version, created_at)
+  select
+    p_device_id,
+    e ->> 'name',
+    case
+      when jsonb_typeof(e -> 'props') = 'object' and length((e -> 'props')::text) <= 500
+      then e -> 'props'
+    end,
+    left(p_app_version, 20),
+    case
+      when e ->> 'ms' ~ '^[0-9]{12,13}$'
+      then least(now(), greatest(
+        now() - interval '7 days',
+        to_timestamp((e ->> 'ms')::bigint / 1000.0)
+      ))
+      else now()
+    end
+  from (select value as e from jsonb_array_elements(p_events) limit 50) batch
+  where e ->> 'name' ~ '^[a-z_]{1,40}$';
+end;
+$$;
+
+-- Funnel numbers for the last p_days days. Admins only.
+create or replace function public.admin_funnel(p_days integer default 30)
+returns json
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_since timestamptz := now() - make_interval(days => greatest(1, least(p_days, 365)));
+begin
+  if not public.is_admin() then
+    raise exception 'not allowed';
+  end if;
+  return json_build_object(
+    'events', (
+      select coalesce(json_agg(json_build_object(
+        'name', name, 'devices', devices, 'count', total
+      ) order by devices desc), '[]'::json)
+      from (
+        select name, count(distinct device_id)::int as devices, count(*)::int as total
+        from events where created_at > v_since group by name
+      ) s
+    ),
+    -- Devices that opened the app on more than one day.
+    'returning', (
+      select count(*) from (
+        select device_id from events
+        where name = 'app_open' and created_at > v_since
+        group by device_id
+        having count(distinct created_at::date) > 1
+      ) r
+    ),
+    'pro_reasons', (
+      select coalesce(json_object_agg(reason, n), '{}'::json)
+      from (
+        select coalesce(props ->> 'reason', '?') as reason, count(*)::int as n
+        from events where name = 'pro_viewed' and created_at > v_since
+        group by 1
+      ) p
+    )
+  );
+end;
+$$;
+
 -- Dashboard numbers. Admins only.
 create or replace function public.admin_stats()
 returns json
@@ -208,7 +315,8 @@ begin
     'active_week', (select count(*) from devices where last_seen_at > now() - interval '7 days'),
     'new_week', (select count(*) from devices where created_at > now() - interval '7 days'),
     'ads_disabled', (select count(*) from devices where ads_disabled),
-    'tips', (select count(*) from tips),
+    'tips', (select count(*) from tips where product_id <> 'juba_pro'),
+    'pro', (select count(*) from tips where product_id = 'juba_pro'),
     'tip_totals', (
       select coalesce(json_agg(json_build_object('currency', currency, 'total', total)), '[]'::json)
       from (
@@ -223,6 +331,10 @@ $$;
 revoke all on function public.register_device(uuid, text, text, text, text, boolean) from public;
 revoke all on function public.record_tip(uuid, text, text, numeric, text, text) from public;
 revoke all on function public.admin_stats() from public;
+revoke all on function public.log_events(uuid, text, jsonb) from public;
+revoke all on function public.admin_funnel(integer) from public;
 grant execute on function public.register_device(uuid, text, text, text, text, boolean) to anon, authenticated;
 grant execute on function public.record_tip(uuid, text, text, numeric, text, text) to anon, authenticated;
 grant execute on function public.admin_stats() to authenticated;
+grant execute on function public.log_events(uuid, text, jsonb) to anon, authenticated;
+grant execute on function public.admin_funnel(integer) to authenticated;

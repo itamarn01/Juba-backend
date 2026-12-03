@@ -361,6 +361,7 @@ const EVENT_LABELS = {
   rewarded_watched: "צפו בסרטון מתגמל",
   pro_restored: "שחזרו רכישה",
   pro_purchase_failed: "רכישה נכשלה",
+  language_changed: "החליפו שפה",
 };
 
 const PRO_REASON_LABELS = {
@@ -368,6 +369,7 @@ const PRO_REASON_LABELS = {
   results: "כרטיס במסך התוצאות",
   pdf: "כפתור PDF",
   currency: "בחירת מטבע",
+  split: "חלוקה לפי הוצאה",
 };
 
 const percent = (part, whole) => (whole ? `${Math.round((part / whole) * 100)}%` : "-");

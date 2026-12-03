@@ -418,3 +418,19 @@ input.note {
     gap: 4px;
   }
 }
+
+/* Pro override per device */
+select.pro-select {
+  padding: 4px 6px;
+  font-size: 13px;
+}
+
+select.pro-grant {
+  border-color: var(--green);
+  color: var(--green);
+}
+
+select.pro-revoke {
+  border-color: var(--red);
+  color: var(--red);
+}

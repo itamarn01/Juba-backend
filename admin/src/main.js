@@ -122,6 +122,7 @@ const loadStats = async () => {
     ["סה\"כ מכשירים", data.devices],
     ["בלי פרסומות", data.ads_disabled],
     ["רכישות Pro", data.pro ?? 0],
+    ["Pro במתנה", data.pro_granted ?? 0],
     ["טיפים", data.tips],
     ["סה\"כ הכנסות", tipTotals],
   ];
@@ -151,7 +152,7 @@ const loadDevices = async () => {
   } else if (state.filter === "today") {
     query = query.gt("last_seen_at", new Date(Date.now() - DAY_MS).toISOString());
   } else if (state.filter === "pro") {
-    query = query.eq("has_pro", true);
+    query = query.or("has_pro.eq.true,pro_override.eq.grant");
   } else if (state.filter === "tippers") {
     query = query.gt("tips_count", 0);
   } else if (state.filter === "adfree") {
@@ -185,6 +186,13 @@ const loadDevices = async () => {
               <td>${escapeHtml([device.language, device.region].filter(Boolean).join("-") || "-")}</td>
               <td>${[device.has_pro ? "⭐ Pro" : "", device.tips_count ? `☕ ${device.tips_count}` : ""].filter(Boolean).join(" ") || "-"}</td>
               <td>
+                <select class="pro-select ${device.pro_override ? `pro-${device.pro_override}` : ""}" data-pro="${device.id}" title="${escapeHtml(proTitle(device))}">
+                  <option value="" ${device.pro_override ? "" : "selected"}>${device.has_pro ? "⭐ קנה" : "רגיל"}</option>
+                  <option value="grant" ${device.pro_override === "grant" ? "selected" : ""}>🎁 Pro במתנה</option>
+                  <option value="revoke" ${device.pro_override === "revoke" ? "selected" : ""}>🚫 בלי Pro</option>
+                </select>
+              </td>
+              <td>
                 <label class="switch" title="${device.ads_disabled ? "פרסומות כבויות" : "פרסומות פעילות"}">
                   <input type="checkbox" data-ads="${device.id}" ${device.ads_disabled ? "" : "checked"} />
                   <span class="slider"></span>
@@ -199,12 +207,21 @@ const loadDevices = async () => {
             </tr>`;
         })
         .join("")
-    : `<tr><td colspan="11" class="empty">אין מכשירים</td></tr>`;
+    : `<tr><td colspan="12" class="empty">אין מכשירים</td></tr>`;
 
   $("page-label").textContent = `עמוד ${state.page + 1}`;
   $("prev").disabled = state.page === 0;
   $("next").disabled = !state.hasNext;
 };
+
+const proTitle = (device) =>
+  device.pro_override === "grant"
+    ? "קיבל Pro בלי תשלום"
+    : device.pro_override === "revoke"
+      ? "רואה את הגרסה החינמית גם אם קנה"
+      : device.has_pro
+        ? "קנה Pro ב-Google Play"
+        : "לפי רכישה ב-Google Play";
 
 const updateDevice = async (id, values, successMessage) => {
   const { error } = await supabase.from("devices").update(values).eq("id", id);
@@ -227,6 +244,23 @@ $("devices-body").addEventListener("change", async (event) => {
     );
     if (saved) loadStats();
     else target.checked = !target.checked;
+  } else if (target.dataset.pro) {
+    const override = target.value || null;
+    const saved = await updateDevice(
+      target.dataset.pro,
+      { pro_override: override },
+      override === "grant"
+        ? "המכשיר קיבל Pro. זה יופיע באפליקציה תוך 2 דקות, או בפתיחה הבאה"
+        : override === "revoke"
+          ? "המכשיר יראה את הגרסה החינמית"
+          : "Pro חזר לפי הרכישה ב-Google Play"
+    );
+    if (saved) {
+      loadStats();
+      loadDevices();
+    } else {
+      loadDevices();
+    }
   } else if (target.dataset.note) {
     updateDevice(target.dataset.note, { note: target.value.trim() || null }, "ההערה נשמרה");
   }

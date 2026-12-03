@@ -24,6 +24,21 @@ create table if not exists public.devices (
 -- the IP address on the server. Added after launch, hence the alter.
 alter table public.devices add column if not exists country text;
 
+-- JUBA Pro set by hand in the admin panel: 'grant' gives Pro without paying
+-- (gifts, testing), 'revoke' shows the free version even to a buyer
+-- (testing). Null follows the device's Google Play purchase.
+alter table public.devices add column if not exists pro_override text;
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'devices_pro_override_check'
+  ) then
+    alter table public.devices add constraint devices_pro_override_check
+      check (pro_override in ('grant', 'revoke'));
+  end if;
+end;
+$$;
+
 create index if not exists devices_last_seen_idx on public.devices (last_seen_at desc);
 
 -- Tips bought through Google Play Billing.
@@ -181,6 +196,33 @@ begin
 end;
 $$;
 
+-- register_device for app 1.3.0 and later: also returns the device's Pro
+-- override. register_device stays for older versions, which expect a boolean.
+create or replace function public.register_device_v2(
+  p_device_id uuid,
+  p_platform text default null,
+  p_app_version text default null,
+  p_language text default null,
+  p_region text default null,
+  p_launch boolean default false
+)
+returns json
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_ads_disabled boolean;
+  v_pro_override text;
+begin
+  v_ads_disabled := public.register_device(
+    p_device_id, p_platform, p_app_version, p_language, p_region, p_launch
+  );
+  select pro_override into v_pro_override from public.devices where id = p_device_id;
+  return json_build_object('ads_disabled', v_ads_disabled, 'pro_override', v_pro_override);
+end;
+$$;
+
 -- Called after a tip purchase. order_id is unique, so a retry is harmless.
 create or replace function public.record_tip(
   p_device_id uuid,
@@ -317,6 +359,7 @@ begin
     'ads_disabled', (select count(*) from devices where ads_disabled),
     'tips', (select count(*) from tips where product_id <> 'juba_pro'),
     'pro', (select count(*) from tips where product_id = 'juba_pro'),
+    'pro_granted', (select count(*) from devices where pro_override = 'grant'),
     'tip_totals', (
       select coalesce(json_agg(json_build_object('currency', currency, 'total', total)), '[]'::json)
       from (
@@ -329,6 +372,7 @@ end;
 $$;
 
 revoke all on function public.register_device(uuid, text, text, text, text, boolean) from public;
+revoke all on function public.register_device_v2(uuid, text, text, text, text, boolean) from public;
 revoke all on function public.record_tip(uuid, text, text, numeric, text, text) from public;
 revoke all on function public.admin_stats() from public;
 revoke all on function public.log_events(uuid, text, jsonb) from public;
@@ -341,6 +385,7 @@ revoke all on function public.admin_funnel(integer) from anon;
 revoke all on function public.is_admin() from public, anon;
 grant execute on function public.is_admin() to authenticated;
 grant execute on function public.register_device(uuid, text, text, text, text, boolean) to anon, authenticated;
+grant execute on function public.register_device_v2(uuid, text, text, text, text, boolean) to anon, authenticated;
 grant execute on function public.record_tip(uuid, text, text, numeric, text, text) to anon, authenticated;
 grant execute on function public.admin_stats() to authenticated;
 grant execute on function public.log_events(uuid, text, jsonb) to anon, authenticated;

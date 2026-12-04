@@ -123,6 +123,10 @@ const setOnline = (online) => {
 };
 
 const applyState = (list) => {
+  // Only a real list state replaces what's on screen.
+  if (!list || !Array.isArray(list.friends) || !Array.isArray(list.expenses)) {
+    throw new Error("Unexpected shared list response");
+  }
   const changed = !state.list || list.version !== state.list.version;
   state.list = list;
   if (!list.friends.some((friend) => friend.id === state.payerId)) {

@@ -71,6 +71,51 @@ create index if not exists events_created_idx on public.events (created_at desc)
 create index if not exists events_name_created_idx on public.events (name, created_at desc);
 create index if not exists events_device_idx on public.events (device_id);
 
+-- Shared lists: a list that several people edit through a link. Anyone with
+-- the link's token can read and change it (through the shared_list_*
+-- functions below); the tables themselves are closed. Friends and expenses
+-- are separate rows, so two people editing different things never overwrite
+-- each other. Deleted rows are kept (deleted = true) until the list is gone.
+create table if not exists public.shared_lists (
+  id uuid primary key default gen_random_uuid(),
+  token text not null unique,
+  name text,
+  currency text,
+  created_by uuid,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  version bigint not null default 1
+);
+
+create table if not exists public.shared_friends (
+  list_id uuid not null references public.shared_lists (id) on delete cascade,
+  id text not null,
+  name text not null,
+  shares numeric not null default 1,
+  included boolean not null default true,
+  position integer not null default 0,
+  deleted boolean not null default false,
+  updated_at timestamptz not null default now(),
+  updated_by uuid,
+  primary key (list_id, id)
+);
+
+create table if not exists public.shared_expenses (
+  list_id uuid not null references public.shared_lists (id) on delete cascade,
+  id text not null,
+  payer_id text not null,
+  amount numeric not null,
+  description text,
+  split_with text[],
+  original jsonb,
+  position integer not null default 0,
+  deleted boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  updated_by uuid,
+  primary key (list_id, id)
+);
+
 -- Supabase Auth users allowed into the admin panel.
 create table if not exists public.admins (
   user_id uuid primary key references auth.users (id) on delete cascade
@@ -85,6 +130,9 @@ alter table public.devices enable row level security;
 alter table public.tips enable row level security;
 alter table public.admins enable row level security;
 alter table public.events enable row level security;
+alter table public.shared_lists enable row level security;
+alter table public.shared_friends enable row level security;
+alter table public.shared_expenses enable row level security;
 
 create or replace function public.is_admin()
 returns boolean
@@ -120,6 +168,10 @@ create policy "admins delete tips" on public.tips
 
 drop policy if exists "admins read events" on public.events;
 create policy "admins read events" on public.events
+  for select to authenticated using (public.is_admin());
+
+drop policy if exists "admins read shared lists" on public.shared_lists;
+create policy "admins read shared lists" on public.shared_lists
   for select to authenticated using (public.is_admin());
 
 drop policy if exists "admins read self" on public.admins;
@@ -293,6 +345,210 @@ begin
 end;
 $$;
 
+-- The whole list as the app and the web page use it. Deleted rows are left
+-- out: a client replaces its copy with this, so they simply disappear.
+create or replace function public.shared_list_state(p_list_id uuid)
+returns json
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select json_build_object(
+    'token', l.token,
+    'name', l.name,
+    'currency', l.currency,
+    'version', l.version,
+    'updated_at', l.updated_at,
+    'friends', coalesce((
+      select json_agg(json_build_object(
+        'id', f.id, 'name', f.name, 'shares', f.shares,
+        'included', f.included, 'position', f.position
+      ) order by f.position, f.id)
+      from shared_friends f where f.list_id = l.id and not f.deleted
+    ), '[]'::json),
+    'expenses', coalesce((
+      select json_agg(json_build_object(
+        'id', e.id, 'payer', e.payer_id, 'amount', e.amount,
+        'description', e.description, 'split', e.split_with,
+        'original', e.original, 'position', e.position
+      ) order by e.position, e.created_at, e.id)
+      from shared_expenses e where e.list_id = l.id and not e.deleted
+    ), '[]'::json)
+  )
+  from shared_lists l where l.id = p_list_id;
+$$;
+
+-- Applies changes to a shared list, in order, and returns the new state.
+-- Each change is one of:
+--   {"type": "friend", "id", "name", "shares", "included", "position"}
+--   {"type": "delete_friend", "id"}      (also deletes their expenses)
+--   {"type": "expense", "id", "payer", "amount", "description", "split",
+--    "original", "position"}
+--   {"type": "delete_expense", "id"}
+--   {"type": "meta", "name", "currency"}
+-- A change that doesn't fit (bad amount, unknown payer, too many rows) is
+-- skipped, so one bad change never blocks the others.
+create or replace function public.shared_list_apply_changes(
+  p_list_id uuid,
+  p_actor uuid,
+  p_changes jsonb
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  c jsonb;
+  v_type text;
+  v_id text;
+  v_amount numeric;
+  v_split text[];
+begin
+  if jsonb_typeof(p_changes) <> 'array' then
+    return;
+  end if;
+  for c in select value from jsonb_array_elements(p_changes) limit 300 loop
+    v_type := c ->> 'type';
+    v_id := left(c ->> 'id', 40);
+    if v_type = 'friend' and v_id is not null and length(trim(coalesce(c ->> 'name', ''))) > 0 then
+      if (select count(*) from shared_friends where list_id = p_list_id and not deleted and id <> v_id) >= 50 then
+        continue;
+      end if;
+      insert into shared_friends (list_id, id, name, shares, included, position, deleted, updated_at, updated_by)
+      values (
+        p_list_id, v_id, left(trim(c ->> 'name'), 30),
+        case when c ->> 'shares' ~ '^[0-9]{1,3}(\.[0-9]+)?$'
+          then least(20, greatest(0.5, (c ->> 'shares')::numeric)) else 1 end,
+        coalesce(c ->> 'included', 'true') <> 'false',
+        case when c ->> 'position' ~ '^[0-9]{1,6}$' then (c ->> 'position')::integer else 0 end,
+        false, now(), p_actor
+      )
+      on conflict (list_id, id) do update set
+        name = excluded.name, shares = excluded.shares, included = excluded.included,
+        position = excluded.position, deleted = false,
+        updated_at = now(), updated_by = p_actor;
+    elsif v_type = 'delete_friend' and v_id is not null then
+      update shared_friends set deleted = true, updated_at = now(), updated_by = p_actor
+      where list_id = p_list_id and id = v_id;
+      update shared_expenses set deleted = true, updated_at = now(), updated_by = p_actor
+      where list_id = p_list_id and payer_id = v_id;
+    elsif v_type = 'expense' and v_id is not null then
+      v_amount := case when c ->> 'amount' ~ '^[0-9]+(\.[0-9]+)?$' then (c ->> 'amount')::numeric end;
+      if v_amount is null or v_amount <= 0 or v_amount >= 1e10
+        or not exists (
+          select 1 from shared_friends
+          where list_id = p_list_id and id = c ->> 'payer' and not deleted
+        )
+        or (select count(*) from shared_expenses where list_id = p_list_id and not deleted and id <> v_id) >= 1000
+      then
+        continue;
+      end if;
+      v_split := case
+        when jsonb_typeof(c -> 'split') = 'array' and jsonb_array_length(c -> 'split') > 0
+        then (select array_agg(left(x, 40)) from jsonb_array_elements_text(c -> 'split') as x)
+      end;
+      insert into shared_expenses (
+        list_id, id, payer_id, amount, description, split_with, original, position,
+        deleted, updated_at, updated_by
+      )
+      values (
+        p_list_id, v_id, c ->> 'payer', round(v_amount, 2),
+        nullif(left(trim(coalesce(c ->> 'description', '')), 40), ''),
+        v_split,
+        case when jsonb_typeof(c -> 'original') = 'object' and length((c -> 'original')::text) <= 200
+          then c -> 'original' end,
+        case when c ->> 'position' ~ '^[0-9]{1,6}$' then (c ->> 'position')::integer else 0 end,
+        false, now(), p_actor
+      )
+      on conflict (list_id, id) do update set
+        payer_id = excluded.payer_id, amount = excluded.amount,
+        description = excluded.description, split_with = excluded.split_with,
+        original = excluded.original, position = excluded.position, deleted = false,
+        updated_at = now(), updated_by = p_actor;
+    elsif v_type = 'delete_expense' and v_id is not null then
+      update shared_expenses set deleted = true, updated_at = now(), updated_by = p_actor
+      where list_id = p_list_id and id = v_id;
+    elsif v_type = 'meta' then
+      update shared_lists set
+        name = coalesce(left(trim(c ->> 'name'), 40), name),
+        currency = case when c ->> 'currency' ~ '^[A-Z]{3}$' then c ->> 'currency' else currency end
+      where id = p_list_id;
+    end if;
+  end loop;
+end;
+$$;
+
+-- Creates a shared list from the app's current list and returns its state,
+-- including the token for the link. Called by the app with the anon key.
+create or replace function public.shared_list_create(
+  p_actor uuid,
+  p_name text default null,
+  p_currency text default null,
+  p_changes jsonb default '[]'::jsonb
+)
+returns json
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_list_id uuid;
+begin
+  insert into shared_lists (token, name, currency, created_by)
+  values (
+    -- 96 random bits; the token is the only key to the list.
+    left(replace(gen_random_uuid()::text, '-', ''), 12)
+      || left(replace(gen_random_uuid()::text, '-', ''), 12),
+    nullif(left(trim(coalesce(p_name, '')), 40), ''),
+    case when p_currency ~ '^[A-Z]{3}$' then p_currency end,
+    p_actor
+  )
+  returning id into v_list_id;
+  perform public.shared_list_apply_changes(v_list_id, p_actor, p_changes);
+  return public.shared_list_state(v_list_id);
+end;
+$$;
+
+-- The list behind a link, or null when there is none.
+create or replace function public.shared_list_get(p_token text)
+returns json
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select public.shared_list_state(id) from shared_lists where token = p_token;
+$$;
+
+-- Applies an app's or web page's changes and returns the new state, or null
+-- when the link's list doesn't exist.
+create or replace function public.shared_list_update(
+  p_token text,
+  p_actor uuid default null,
+  p_changes jsonb default '[]'::jsonb
+)
+returns json
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_list_id uuid;
+begin
+  select id into v_list_id from shared_lists where token = p_token for update;
+  if v_list_id is null then
+    return null;
+  end if;
+  if jsonb_typeof(p_changes) = 'array' and jsonb_array_length(p_changes) > 0 then
+    perform public.shared_list_apply_changes(v_list_id, p_actor, p_changes);
+    update shared_lists set version = version + 1, updated_at = now() where id = v_list_id;
+  end if;
+  return public.shared_list_state(v_list_id);
+end;
+$$;
+
 -- Funnel numbers for the last p_days days. Admins only.
 create or replace function public.admin_funnel(p_days integer default 30)
 returns json
@@ -360,6 +616,7 @@ begin
     'tips', (select count(*) from tips where product_id <> 'juba_pro'),
     'pro', (select count(*) from tips where product_id = 'juba_pro'),
     'pro_granted', (select count(*) from devices where pro_override = 'grant'),
+    'shared_lists', (select count(*) from shared_lists),
     'tip_totals', (
       select coalesce(json_agg(json_build_object('currency', currency, 'total', total)), '[]'::json)
       from (
@@ -377,6 +634,11 @@ revoke all on function public.record_tip(uuid, text, text, numeric, text, text) 
 revoke all on function public.admin_stats() from public;
 revoke all on function public.log_events(uuid, text, jsonb) from public;
 revoke all on function public.admin_funnel(integer) from public;
+revoke all on function public.shared_list_state(uuid) from public, anon, authenticated;
+revoke all on function public.shared_list_apply_changes(uuid, uuid, jsonb) from public, anon, authenticated;
+revoke all on function public.shared_list_create(uuid, text, text, jsonb) from public;
+revoke all on function public.shared_list_get(text) from public;
+revoke all on function public.shared_list_update(text, uuid, jsonb) from public;
 -- Supabase also grants new functions to anon directly, not only through
 -- public, so the admin functions are revoked from anon by name. They check
 -- is_admin() anyway, but the app has no reason to call them.
@@ -390,3 +652,6 @@ grant execute on function public.record_tip(uuid, text, text, numeric, text, tex
 grant execute on function public.admin_stats() to authenticated;
 grant execute on function public.log_events(uuid, text, jsonb) to anon, authenticated;
 grant execute on function public.admin_funnel(integer) to authenticated;
+grant execute on function public.shared_list_create(uuid, text, text, jsonb) to anon, authenticated;
+grant execute on function public.shared_list_get(text) to anon, authenticated;
+grant execute on function public.shared_list_update(text, uuid, jsonb) to anon, authenticated;

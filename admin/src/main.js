@@ -123,6 +123,7 @@ const loadStats = async () => {
     ["בלי פרסומות", data.ads_disabled],
     ["רכישות Pro", data.pro ?? 0],
     ["Pro במתנה", data.pro_granted ?? 0],
+    ["רשימות משותפות", data.shared_lists ?? 0],
     ["טיפים", data.tips],
     ["סה\"כ הכנסות", tipTotals],
   ];
@@ -395,6 +396,11 @@ const EVENT_LABELS = {
   rewarded_watched: "צפו בסרטון מתגמל",
   pro_restored: "שחזרו רכישה",
   pro_purchase_failed: "רכישה נכשלה",
+  language_changed: "החליפו שפה",
+  list_shared: "שיתפו רשימה לעריכה משותפת",
+  shared_link_sent: "שלחו קישור לרשימה",
+  shared_list_joined: "הצטרפו לרשימה משותפת",
+  shared_list_left: "הפסיקו לסנכרן רשימה",
 };
 
 const PRO_REASON_LABELS = {
@@ -402,6 +408,7 @@ const PRO_REASON_LABELS = {
   results: "כרטיס במסך התוצאות",
   pdf: "כפתור PDF",
   currency: "בחירת מטבע",
+  split: "חלוקה לפי הוצאה",
 };
 
 const percent = (part, whole) => (whole ? `${Math.round((part / whole) * 100)}%` : "-");

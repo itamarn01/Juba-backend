@@ -2,7 +2,7 @@
 // list and who owes whom, and can add friends and expenses, without the app.
 // It talks to Supabase through the same shared_list_* functions as the app.
 import { createClient } from "@supabase/supabase-js";
-import { calculateSplit, getShares, sumExpenses } from "./settlement";
+import { sumExpenses } from "./settlement";
 import { isRTL, lang, t } from "./listI18n";
 import "./list.css";
 
@@ -232,8 +232,13 @@ const renderFrame = () => {
     </section>
 
     <section class="card">
+      <h2>${escapeHtml(t("paidSoFar"))}</h2>
+      <div id="paid"></div>
+    </section>
+
+    <section class="card locked">
       <h2>${escapeHtml(t("results"))}</h2>
-      <div id="results"></div>
+      <div id="locked" class="locked-body"></div>
     </section>
 
     <footer>
@@ -308,62 +313,55 @@ const renderList = () => {
   renderResults();
 };
 
+// What everyone paid so far. Who owes whom is only shown in the app (a reason
+// to install it): the locked card holds placeholders, never the real amounts.
 const renderResults = () => {
-  const { friends, selectedIds } = appShape();
-  if (friends.length < 2) {
-    $("results").innerHTML = `<p class="muted">${escapeHtml(t("needTwo"))}</p>`;
-    return;
-  }
-  const results = calculateSplit(friends, selectedIds);
-  const equal = !results.customSplits &&
-    friends.every((friend) => !selectedIds.includes(friend.id) || getShares(friend) === 1);
-  const stats = `
-    <div class="stats">
-      <div class="stat"><span>${escapeHtml(t("total"))}</span><strong>${escapeHtml(
-        money(results.total)
-      )}</strong></div>
-      ${
-        equal
-          ? `<div class="stat pink"><span>${escapeHtml(t("perPerson"))}</span><strong>${escapeHtml(
-              money(results.perShare)
-            )}</strong></div>`
-          : ""
-      }
-    </div>`;
-  const transfers = results.transfers.length
-    ? `<ul class="transfers">${results.transfers
+  const { friends } = appShape();
+  if (friends.length === 0) {
+    $("paid").innerHTML = `<p class="muted">${escapeHtml(t("noFriends"))}</p>`;
+  } else {
+    const paid = friends
+      .map((friend) => ({ friend, amount: sumExpenses(friend) }))
+      .sort((a, b) => b.amount - a.amount);
+    const total = paid.reduce((sum, item) => sum + item.amount, 0);
+    $("paid").innerHTML = `
+      <div class="stats">
+        <div class="stat"><span>${escapeHtml(t("total"))}</span><strong>${escapeHtml(
+          money(total)
+        )}</strong></div>
+      </div>
+      <ul class="balances">${paid
         .map(
-          (transfer) => `
+          ({ friend, amount }) => `
           <li>
-            ${avatar(transfer.from, 34)}
-            <div class="grow"><b>${escapeHtml(transfer.from)}</b> ${escapeHtml(
-              t("pays")
-            )} <b>${escapeHtml(transfer.to)}</b></div>
-            <strong class="amount">${escapeHtml(money(transfer.amount))}</strong>
+            ${avatar(friend.name, 30)}
+            <span class="grow">${escapeHtml(friend.name)}</span>
+            <strong>${escapeHtml(money(amount))}</strong>
           </li>`
         )
-        .join("")}</ul>`
-    : `<p class="settled">${escapeHtml(t("noRepayments"))}</p>`;
-  const balances = `
-    <h3>${escapeHtml(t("balances"))}</h3>
-    <ul class="balances">${friends
-      .map((friend) => {
-        const included = selectedIds.includes(friend.id);
-        return `
-          <li class="${included ? "" : "muted"}">
-            ${avatar(friend.name, 26)}
-            <span class="grow">${escapeHtml(friend.name)}${
-              included ? "" : ` <span class="small">(${escapeHtml(t("notParticipating"))})</span>`
-            }</span>
-            <span class="small">${escapeHtml(t("paid", { amount: money(sumExpenses(friend)) }))}${
-              included
-                ? ` · ${escapeHtml(t("part", { amount: money(results.parts[friend.id] ?? 0) }))}`
-                : ""
-            }</span>
-          </li>`;
-      })
-      .join("")}</ul>`;
-  $("results").innerHTML = stats + transfers + balances;
+        .join("")}</ul>`;
+  }
+
+  const rows = Math.max(1, Math.min(friends.length - 1, 4));
+  $("locked").innerHTML = `
+    <ul class="transfers blurred" aria-hidden="true">${Array.from({ length: rows })
+      .map(
+        (_, index) => `
+        <li>
+          ${avatar(friends[index]?.name ?? "?", 34)}
+          <div class="grow"><b>••••••</b> → <b>••••••</b></div>
+          <strong class="amount">•••</strong>
+        </li>`
+      )
+      .join("")}</ul>
+    <div class="lock-overlay">
+      <div class="lock-icon">🔒</div>
+      <strong>${escapeHtml(t("lockedTitle"))}</strong>
+      <p>${escapeHtml(t("lockedDesc"))}</p>
+      <a class="button" href="${escapeHtml(isAndroid ? appLink : playLink)}">${escapeHtml(
+        t(isAndroid ? "seeInApp" : "getAppToSee")
+      )}</a>
+    </div>`;
 };
 
 // --- Actions ---------------------------------------------------------------

@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.gigtunetry.JUBA",
+      "sha256_cert_fingerprints": [
+        "3A:22:3F:A2:6A:3F:D4:DA:06:AA:8E:A1:88:AC:B6:EB:86:F1:92:13:90:AE:33:9B:8F:31:0D:A7:C7:D2:8C:12"
+      ]
+    }
+  }
+]

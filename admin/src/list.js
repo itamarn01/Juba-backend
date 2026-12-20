@@ -3,7 +3,7 @@
 // It talks to Supabase through the same shared_list_* functions as the app.
 import { createClient } from "@supabase/supabase-js";
 import { sumExpenses } from "./settlement";
-import { isRTL, lang, t } from "./listI18n";
+import { isRTL, lang, LANGUAGES, setLanguage, t } from "./listI18n";
 import "./list.css";
 
 const supabase = createClient(
@@ -93,6 +93,7 @@ const appShape = () => {
     shares: Number(friend.shares) || 1,
     expenses: list.expenses
       .filter((expense) => expense.payer === friend.id)
+      .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
       .map((expense) => ({
         id: expense.id,
         amount: Number(expense.amount),
@@ -185,7 +186,18 @@ const renderFrame = () => {
     <header class="hero">
       <div class="hero-top">
         <span class="brand">JUBA</span>
-        <span id="status" class="status"><i></i><span>${escapeHtml(t("live"))}</span></span>
+        <div class="hero-actions">
+          <span id="status" class="status"><i></i><span>${escapeHtml(t("live"))}</span></span>
+          <label class="lang-picker" title="Language">
+            <span aria-hidden="true">🌐</span>
+            <select id="lang-select" aria-label="Language">${LANGUAGES.map(
+              (language) =>
+                `<option value="${language.code}" ${language.code === lang ? "selected" : ""}>${escapeHtml(
+                  language.name
+                )}</option>`
+            ).join("")}</select>
+          </label>
+        </div>
       </div>
       <h1 id="list-name"></h1>
       <p class="hero-sub">${escapeHtml(t("title"))}</p>
@@ -228,7 +240,6 @@ const renderFrame = () => {
         </div>
         <button type="submit" class="wide">+ ${escapeHtml(t("addExpense"))}</button>
       </form>
-      <div id="expenses"></div>
     </section>
 
     <section class="card">
@@ -246,6 +257,7 @@ const renderFrame = () => {
     </footer>
     <div id="toast" class="toast"></div>`;
 
+  $("lang-select").addEventListener("change", (event) => setLanguage(event.target.value));
   $("friend-form").addEventListener("submit", onAddFriend);
   $("expense-form").addEventListener("submit", onAddExpense);
   document.body.addEventListener("click", onClick);
@@ -281,35 +293,6 @@ const renderList = () => {
     .join("");
   $("expense-form").classList.toggle("disabled", list.friends.length === 0);
 
-  const names = Object.fromEntries(list.friends.map((f) => [f.id, f.name]));
-  $("expenses").innerHTML = list.expenses.length
-    ? `<ul class="expenses">${[...list.expenses]
-        .reverse()
-        .map(
-          (expense) => `
-          <li>
-            ${avatar(names[expense.payer] ?? "?", 30)}
-            <div class="grow">
-              <div>${escapeHtml(expense.description || t("generalExpense"))}</div>
-              <div class="muted small">${escapeHtml(names[expense.payer] ?? "")}${
-                expense.split
-                  ? ` · ${escapeHtml(
-                      t("sharedBy", {
-                        names: expense.split.map((id) => names[id]).filter(Boolean).join(", "),
-                      })
-                    )}`
-                  : ""
-              }</div>
-            </div>
-            <strong>${escapeHtml(money(Number(expense.amount)))}</strong>
-            <button type="button" class="x" data-remove-expense="${escapeHtml(
-              expense.id
-            )}" aria-label="×">×</button>
-          </li>`
-        )
-        .join("")}</ul>`
-    : `<p class="muted">${escapeHtml(t("noExpenses"))}</p>`;
-
   renderResults();
 };
 
@@ -317,29 +300,61 @@ const renderList = () => {
 // to install it): the locked card holds placeholders, never the real amounts.
 const renderResults = () => {
   const { friends } = appShape();
+  const names = Object.fromEntries(friends.map((friend) => [friend.id, friend.name]));
   if (friends.length === 0) {
     $("paid").innerHTML = `<p class="muted">${escapeHtml(t("noFriends"))}</p>`;
   } else {
-    const paid = friends
-      .map((friend) => ({ friend, amount: sumExpenses(friend) }))
-      .sort((a, b) => b.amount - a.amount);
-    const total = paid.reduce((sum, item) => sum + item.amount, 0);
+    const total = friends.reduce((sum, friend) => sum + sumExpenses(friend), 0);
+    // Each person with their expenses, in the app's order.
     $("paid").innerHTML = `
       <div class="stats">
         <div class="stat"><span>${escapeHtml(t("total"))}</span><strong>${escapeHtml(
           money(total)
         )}</strong></div>
       </div>
-      <ul class="balances">${paid
+      ${friends
         .map(
-          ({ friend, amount }) => `
-          <li>
-            ${avatar(friend.name, 30)}
-            <span class="grow">${escapeHtml(friend.name)}</span>
-            <strong>${escapeHtml(money(amount))}</strong>
-          </li>`
+          (friend) => `
+          <div class="person">
+            <div class="person-head">
+              ${avatar(friend.name, 30)}
+              <span class="grow person-name">${escapeHtml(friend.name)}</span>
+              <strong>${escapeHtml(money(sumExpenses(friend)))}</strong>
+            </div>
+            ${
+              friend.expenses.length
+                ? `<ul class="person-expenses">${friend.expenses
+                    .map(
+                      (expense) => `
+                    <li>
+                      <span class="expense-icon" aria-hidden="true">${expense.splitWith ? "👥" : "🏷️"}</span>
+                      <div class="grow">
+                        <div>${escapeHtml(expense.description || t("generalExpense"))}</div>
+                        ${
+                          expense.splitWith
+                            ? `<div class="muted small">${escapeHtml(
+                                t("sharedBy", {
+                                  names: expense.splitWith
+                                    .map((id) => names[id])
+                                    .filter(Boolean)
+                                    .join(", "),
+                                })
+                              )}</div>`
+                            : ""
+                        }
+                      </div>
+                      <span class="expense-amount">${escapeHtml(money(expense.amount))}</span>
+                      <button type="button" class="x" data-remove-expense="${escapeHtml(
+                        expense.id
+                      )}" aria-label="×">×</button>
+                    </li>`
+                    )
+                    .join("")}</ul>`
+                : `<p class="muted small person-empty">${escapeHtml(t("noExpenses"))}</p>`
+            }
+          </div>`
         )
-        .join("")}</ul>`;
+        .join("")}`;
   }
 
   const rows = Math.max(1, Math.min(friends.length - 1, 4));

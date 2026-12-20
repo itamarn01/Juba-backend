@@ -456,3 +456,84 @@ footer a {
   color: var(--muted);
   max-width: 320px;
 }
+
+/* Language picker */
+.hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lang-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  padding: 2px 4px 2px 10px;
+  font-size: 13px;
+}
+
+[dir="rtl"] .lang-picker {
+  padding: 2px 10px 2px 4px;
+}
+
+.lang-picker select {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  border: none;
+  color: white;
+  font: inherit;
+  font-size: 13px;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+
+.lang-picker select option {
+  color: var(--text);
+}
+
+/* Each person's expenses, like the app */
+.person {
+  margin-top: 14px;
+}
+
+.person-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 6px;
+}
+
+.person-name {
+  font-size: 16px;
+}
+
+.person-expenses li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #f7f2f9;
+  border-radius: 10px;
+  padding: 8px 6px 8px 10px;
+  margin-top: 4px;
+}
+
+[dir="rtl"] .person-expenses li {
+  padding: 8px 10px 8px 6px;
+}
+
+.expense-icon {
+  font-size: 14px;
+}
+
+.expense-amount {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.person-empty {
+  margin: 0;
+  padding-inline-start: 40px;
+}

@@ -363,13 +363,52 @@ const STRINGS = {
   },
 };
 
-const browserLanguage = (navigator.languages?.[0] ?? navigator.language ?? "en")
-  .toLowerCase()
-  .replace(/^iw/, "he")
-  .split("-")[0];
+export const LANGUAGES = [
+  { code: "en", name: "English" },
+  { code: "he", name: "עברית" },
+  { code: "ar", name: "العربية" },
+  { code: "es", name: "Español" },
+  { code: "fr", name: "Français" },
+  { code: "pt", name: "Português" },
+  { code: "de", name: "Deutsch" },
+  { code: "ru", name: "Русский" },
+];
 
-export const lang = STRINGS[browserLanguage] ? browserLanguage : "en";
+const LANGUAGE_KEY = "jubaWebLang";
+
+// The page's language: ?lang= in the address (handy for sharing or
+// screenshots), then the one picked on the page, then the browser's.
+const pickLanguage = () => {
+  const fromUrl = new URLSearchParams(location.search).get("lang");
+  if (fromUrl && STRINGS[fromUrl]) return fromUrl;
+  try {
+    const saved = localStorage.getItem(LANGUAGE_KEY);
+    if (saved && STRINGS[saved]) return saved;
+  } catch {
+    // Storage blocked: fall back to the browser's language.
+  }
+  const browser = (navigator.languages?.[0] ?? navigator.language ?? "en")
+    .toLowerCase()
+    .replace(/^iw/, "he")
+    .split("-")[0];
+  return STRINGS[browser] ? browser : "en";
+};
+
+export const lang = pickLanguage();
 export const isRTL = lang === "he" || lang === "ar";
+
+// Remembers the language and reloads the page in it.
+export const setLanguage = (code) => {
+  if (!STRINGS[code] || code === lang) return;
+  try {
+    localStorage.setItem(LANGUAGE_KEY, code);
+  } catch {
+    // The ?lang= below still switches this page.
+  }
+  const url = new URL(location.href);
+  url.searchParams.set("lang", code);
+  location.replace(url);
+};
 
 export const t = (key, params = {}) =>
   (STRINGS[lang][key] ?? STRINGS.en[key] ?? key).replace(/\{(\w+)\}/g, (_, name) =>
